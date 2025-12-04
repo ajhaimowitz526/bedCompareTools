@@ -131,6 +131,30 @@ def classifyIntrons(df):
     df['intron_position'] = df.apply(label_intron_position, axis=1)
     return df[['chr','start','stop','name','intron_position','strand']]
 
+def get_global_intron_counts(df):
+    counts = {"first": 0, "second": 0, "internal": 0, "penultimate": 0, "ultimate": 0}
+    
+    for _, group in df.groupby("name"):
+        n = len(group)
+        if n == 1:
+            continue
+        elif n == 2:
+            counts["first"] += 1
+            counts["ultimate"] += 1
+        elif n in (3, 4):
+            counts["first"] += 1
+            counts["internal"] += n - 1
+            counts["ultimate"] += 1
+        else:  # n >= 5
+            counts["first"] += 1
+            counts["second"] += 1
+            counts["internal"] += n - 4
+            counts["penultimate"] += 1
+            counts["ultimate"] += 1
+    return pd.DataFrame.from_dict(counts,orient='index',columns=['globalCount'])
+
+
+
 def label_intron_position(row):
     #Define intron position labels based on the sorted order
     if row['intron_number'] == 1:
@@ -192,12 +216,22 @@ def segmentLengths(
     beds: Annotated[list[Path], typer.Option("--beds", "-b")],
     names: Annotated[list[str],typer.Option("--names","-n")],
     outfile: Annotated[Path, typer.Option("--outfile", "-o")],
-    xtitle: Annotated[str,typer.Option('-x','--xtitle')]
+    xtitle: Annotated[str,typer.Option('-x','--xtitle')],
+    verbose: Annotated[bool,typer.Option('-v','--verbose')]=False
 ) -> None:
     outDict=dict()
     for bed, name in zip(beds,names):
         outDict[name]=rowLengths(bed)
     graphResult(outDict, 'cdf', outfile, xtitle=xtitle,log=True)
+    if verbose:
+        rows=[]
+        for name, lengths in outDict.items():
+            for l in lengths:
+                rows.append({"name": name, "length": l})
+        df = pd.DataFrame(rows)
+        df.to_csv(Path(str(outfile.with_suffix("")) + ".verbose.txt"),sep='\t')
+
+        
 
 
 
@@ -257,10 +291,8 @@ def score(
     title: Annotated[str,typer.Option("--title","-t")],
     outfile: Annotated[Path, typer.Option("--outfile", "-o")],
     xtitle: Annotated[str,typer.Option("--xtitle",'-x')]=None,
-    ytitle: Annotated[str, typer.Option('--ytitle', '-y')]=None,
     log: Annotated[bool, typer.Option("--log","-l")]=False,
-    scatter: Annotated[bool, typer.Option("--scatter", '-s')]=False
-
+    verbose: Annotated[bool,typer.Option("--verbose","-v")]=False
 )-> None:
     scoreDF = pd.read_table(scoreBED, names = ['chr','start','stop','name','score','strand'])
     outDict={}
@@ -268,6 +300,13 @@ def score(
         overlap= AssignScoreToIntervals(bed,scoreDF)
         outDict[name]=overlap['score']
     graphResult(outDict, 'cdf', outfile, log=log, pltTitle=title, xtitle=xtitle)
+    if verbose:
+        rows=[]
+        for name, lengths in outDict.items():
+            for l in lengths:
+                rows.append({"name": name, "length": l})
+        df = pd.DataFrame(rows)
+        df.to_csv(Path(str(outfile.with_suffix("")) + ".verbose.txt"),sep='\t')
 
 @app.command()
 def intronPosition(
@@ -277,30 +316,28 @@ def intronPosition(
     verbose: Annotated[bool,typer.Option("--verbose","-v")]=False,
     lengthNormalize: Annotated[bool,typer.Option("--lengthNorm","-l")]=False
 )-> None:
+    
     intronDF = pd.read_table(intronBED, names = ['chr','start','stop','name','score','strand'])
     intronDF = classifyIntrons(intronDF)
     bedAssignment = AssignScoreToIntervals(bed, intronDF)
-    fig, ax = plt.subplots(figsize=(6, 6))
+    
     counts = bedAssignment['score'].value_counts()
     counts = counts.to_frame()
-    if lengthNormalize:
-        bedAssignment['length'] = bedAssignment['stop']-bedAssignment['start']
-        lengths = bedAssignment.groupby('score')['length'].sum().reset_index()
-        lengths['length']=lengths['length']/1000
-        counts = pd.merge(counts,lengths, on='score')
-        counts['count'] = counts['count']/counts['length']
-    print(counts)
-    sns.barplot(data=counts,x='score',y='count',hue="score",
-                order= ['first','second','internal','ultimate','penultimate'])
+
+    globalCounts=get_global_intron_counts(intronDF)
+    counts= pd.merge(counts,globalCounts,how='outer', left_index=True, right_index=True)
+    counts['Fraction'] = counts['count']/counts['globalCount']
+    if verbose: counts.to_csv(Path(str(outfile.with_suffix("")) + ".verbose.txt"),sep='\t')
+    
+    fig, ax = plt.subplots(figsize=(6, 6))
+    sns.barplot(data=counts,y='Fraction',x=counts.index,
+                order= ['first','second','internal','penultimate','ultimate'])
     plt.title('Distribution of records across intron locations')
-    if lengthNormalize: plt.ylabel('Number of records normalized to intronic length')
-    else: plt.ylabel('Number of records')
+    plt.ylabel('Number of records')
     plt.xlabel('')
     plt.tight_layout()
     plt.savefig(outfile)
-    if verbose:
-        for position in bedAssignment['score'].unique(): 
-            bedAssignment[bedAssignment['score']==position][['chr_1','start_1','stop_1','name_1','score_1','strand_1']].to_csv(bed.replace('.bed','.'+position+'Intron.bed'),sep='\t',header=False,index=False)
+
 
 @app.command()
 def distance(
