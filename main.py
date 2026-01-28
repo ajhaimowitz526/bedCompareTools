@@ -229,7 +229,7 @@ def segmentLengths(
             for l in lengths:
                 rows.append({"name": name, "length": l})
         df = pd.DataFrame(rows)
-        df.to_csv(Path(str(outfile.with_suffix("")) + ".verbose.txt"),sep='\t')
+        df.to_csv(Path(str(outfile.with_suffix("")) + ".verbose.txt"),sep='\t', index=False)
 
         
 
@@ -369,9 +369,6 @@ def distance(
         distances['distance'] = distances['distance'].abs()
         distances['distance']=distances['distance'] + 1
         outDict[name]=distances['distance'] 
-        if verbose: 
-            distances.sort_values(by='distance',inplace=True, ignore_index=True)
-            distances[['chr_1','start_1','stop_1','name_1','score_1','strand_1','distance']].to_csv(outfile.replace('.png','.'+name+'.txt'),sep='\t',header=True, index=False)
     print('making graph')
     graphResult(outDict, 'cdf', outfile, xtitle=xtitle,log=True)
     if stat == 'FE':
@@ -382,6 +379,14 @@ def distance(
         d = outDict[conditions[1]].size -c
         print((a,b,c,d))
         print(ss.fisher_exact([[a,b],[c,d]]))
+    if verbose:
+        rows=[]
+        for name, lengths in outDict.items():
+            for l in lengths:
+                rows.append({"name": name, "Distance": l})
+        df = pd.DataFrame(rows)
+        print(outfile)
+        df.to_csv(Path(str(Path(outfile).with_suffix("")) + ".verbose.txt"),sep='\t')
         
 if __name__ == "__main__":
     app()
