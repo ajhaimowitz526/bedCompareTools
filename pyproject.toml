@@ -10,6 +10,7 @@ dependencies = [
     "fastparquet>=2024.11.0",
     "pyarrow>=22.0.0",
     "pybedtools>=0.12.0",
+    "pyfaidx>=0.9.0.3",
     "scipy>=1.16.3",
     "seaborn>=0.13.2",
     "typer>=0.20.0",
