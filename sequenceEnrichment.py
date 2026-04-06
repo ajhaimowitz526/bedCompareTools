@@ -338,11 +338,11 @@ def main():
     mpl.rcParams.update({
         "font.family": "sans-serif",
         "font.sans-serif": ["DejaVu Sans", "Arial", "Liberation Sans"],
-        "font.size": 9,
-        "axes.labelsize": 9,
-        "legend.fontsize": 8,
-        "xtick.labelsize": 8,
-        "ytick.labelsize": 8,
+        "font.size": 16,
+        "axes.labelsize": 16,
+        "legend.fontsize": 16,
+        "xtick.labelsize": 16,
+        "ytick.labelsize":16,
         "axes.linewidth": 1.0,
         "xtick.direction": "out",
         "ytick.direction": "out",
@@ -350,7 +350,7 @@ def main():
     })
 
     cm = 1 / 2.54
-    fig, ax = plt.subplots(figsize=(3, 3))
+    fig, ax = plt.subplots(figsize=(5, 5))
 
     for bed, label in zip(args.beds, args.labels):
         profile, n = process_bed_metaplot(
@@ -388,12 +388,14 @@ def main():
         loc="upper left",
         bbox_to_anchor=(0, 1),
         bbox_transform=ax.transAxes,
-        frameon=False
+        frameon=False,
+        fontsize=12
     )
     # Fixed margins (no tight_layout)
     fig.subplots_adjust(left=0.20, right=0.98, bottom=0.16, top=0.98)
 
     out_plot = args.output + "." + args.plotType
+    plt.title("PAS motif density surrounding CS",fontsize=16)
     plt.tight_layout()
     fig.savefig(out_plot, dpi=args.dpi)
     plt.close(fig)
